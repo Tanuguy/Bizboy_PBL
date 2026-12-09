@@ -20,8 +20,7 @@
         <span class="loader-bar bar-5"></span>
     </div>
 </div>
-{%endif%}
-
+{% endif %}
 
 <script>
 (() => {
@@ -80,122 +79,116 @@
             <span>BIZBOY</span>
         </a>
 
-        <nav class="dashboard-nav">
-            <div class="nav-dropdown">
-                <a href="{{ url_for('home.dashboard') }}" class="nav-dropdown-trigger" aria-haspopup="true">
+        <a href="{{ url_for('home.profile') }}"
+            class="bizboy-header-profile {% if request.endpoint == 'home.profile' %}is-active{% endif %}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+            <span>Profile</span>
+        </a>
+    </header>
 
-                    <svg class="menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect width="7" height="9" x="3" y="3" rx="1"></rect>
-                        <rect width="7" height="5" x="14" y="3" rx="1"></rect>
-                        <rect width="7" height="9" x="14" y="12" rx="1"></rect>
-                        <rect width="7" height="5" x="3" y="16" rx="1"></rect>
-                    </svg>
-
-                    <span>Dashboard</span>
-
-                    <svg class="dropdown-chevron custom-arrow" width="8" height="8" viewBox="0 0 24 24"
-                        fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"
-                        stroke-linecap="round" aria-hidden="true" style="margin-left: auto;">
-                        <path d="M19 4L5 12l14 8z" />
-                    </svg>
-                </a>
-
-                <div class="dropdown-menu">
-                    <a href="{{ url_for('home.sales_page') }}">
-                        <svg class="menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
-                            <line x1="3" y1="6" x2="21" y2="6"></line>
-                            <path d="M16 10a4 4 0 0 1-8 0"></path>
-                        </svg>
-                        <span>Sales</span>
-                    </a>
-
-                    <a href="{{ url_for('home.products') }}">
-                        <svg class="menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z">
-                            </path>
-                            <line x1="7" y1="7" x2="7.01" y2="7"></line>
-                        </svg>
-                        <span>Products</span>
-                    </a>
-
-                    <a href="{{ url_for('home.production') }}">
-                        <svg class="menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="16.5" y1="9.4" x2="7.5" y2="4.21"></line>
-                            <path
-                                d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z">
-                            </path>
-                            <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-                            <line x1="12" y1="22.08" x2="12" y2="12"></line>
-                        </svg>
-                        <span>Production</span>
-                    </a>
-
-                    <a href="{{ url_for('home.expenses') }}">
-                        <svg class="menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
-                            <line x1="1" y1="10" x2="23" y2="10"></line>
-                        </svg>
-                        <span>Expenses</span>
-                    </a>
-
-                  <!--  <a href="#">
-                        <svg class="menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
-                            <polyline points="17 6 23 6 23 12"></polyline>
-                        </svg>
-                        <span>Predictions(Inactive)</span>
-                    </a>--->
-
-                    <a href="{{ url_for('home.analysis') }}">
-                        <svg class="menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="18" y1="20" x2="18" y2="10"></line>
-                            <line x1="12" y1="20" x2="12" y2="4"></line>
-                            <line x1="6" y1="20" x2="6" y2="14"></line>
-                        </svg>
-                        <span>Analysis and Predictions</span>
-                    </a>
-                </div>
-            </div>
-
-            <a href="{{ url_for('home.profile') }}">
-                <svg class="menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    <div id="bizboyRoamDock" class="bizboy-roam-dock" aria-label="Navigation options">
+        <div class="bizboy-roam-ring" id="bizboyRoamRing">
+            <a href="{{ url_for('home.dashboard') }}" class="bizboy-roam-pill" data-tone="dashboard">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="12" cy="7" r="4"></circle>
+                    <rect width="7" height="9" x="3" y="3" rx="1"></rect>
+                    <rect width="7" height="5" x="14" y="3" rx="1"></rect>
+                    <rect width="7" height="9" x="14" y="12" rx="1"></rect>
+                    <rect width="7" height="5" x="3" y="16" rx="1"></rect>
                 </svg>
-                <span>Profile</span>
+                <span>Dashboard</span>
             </a>
-        </nav>
 
-        <button class="mobile-menu" type="button" aria-label="Toggle navigation menu" aria-expanded="false"
-            onclick="toggleDashboardMenu(this)">☰</button>
-        </header>
+            <a href="{{ url_for('home.sales_page') }}" class="bizboy-roam-pill" data-tone="sales">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <path d="M16 10a4 4 0 0 1-8 0"></path>
+                </svg>
+                <span>Sales</span>
+            </a>
+
+            <a href="{{ url_for('home.products') }}" class="bizboy-roam-pill" data-tone="products">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+                    <line x1="7" y1="7" x2="7.01" y2="7"></line>
+                </svg>
+                <span>Products</span>
+            </a>
+
+            <a href="{{ url_for('home.production') }}" class="bizboy-roam-pill" data-tone="production">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="16.5" y1="9.4" x2="7.5" y2="4.21"></line>
+                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                    <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                </svg>
+                <span>Production</span>
+            </a>
+
+            <a href="{{ url_for('home.expenses') }}" class="bizboy-roam-pill" data-tone="expenses">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+                    <line x1="1" y1="10" x2="23" y2="10"></line>
+                </svg>
+                <span>Expenses</span>
+            </a>
+
+            <a href="{{ url_for('home.analysis') }}" class="bizboy-roam-pill" data-tone="analysis">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="20" x2="18" y2="10"></line>
+                    <line x1="12" y1="20" x2="12" y2="4"></line>
+                    <line x1="6" y1="20" x2="6" y2="14"></line>
+                </svg>
+                <span>Analysis</span>
+            </a>
+        </div>
+
+        <button type="button" id="bizboyRoamTrigger" class="bizboy-roam-trigger"
+            aria-label="Toggle navigation options" aria-expanded="false">
+            <svg class="bizboy-ico-grid" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"
+                aria-hidden="true">
+                <rect x="3" y="3" width="7.5" height="7.5" rx="2.5"></rect>
+                <rect x="13.5" y="3" width="7.5" height="7.5" rx="2.5"></rect>
+                <rect x="3" y="13.5" width="7.5" height="7.5" rx="2.5"></rect>
+                <rect x="13.5" y="14" width="7.5" height="1.8" rx="0.9"></rect>
+                <rect x="13.5" y="17.1" width="7.5" height="1.8" rx="0.9"></rect>
+                <rect x="13.5" y="20.2" width="7.5" height="1.8" rx="0.9"></rect>
+            </svg>
+            <svg class="bizboy-ico-close" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+        </button>
+    </div>
 
     <main class="main-container">
-    <div class="flash-container">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-        {% for category, message in messages %}
-        <div class="alert alert-{{ category }}" role="status">
-            <span class="alert-icon">
-                {% if category == "success" %} ✓
-                {% elif category in ["danger", "error"] %}!
-                {% elif category == "warning" %}⚠
-                {% else %}i
-                {% endif %}
-            </span>
-            <span>{{ message }}</span>
+        <div class="flash-container">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+            <div class="alert alert-{{ category }}" role="status">
+                <span class="alert-icon">
+                    {% if category == "success" %} ✓
+                    {% elif category in ["danger", "error"] %}!
+                    {% elif category == "warning" %}⚠
+                    {% else %}i
+                    {% endif %}
+                </span>
+                <span>{{ message }}</span>
+            </div>
+            {% endfor %}
+            {% endwith %}
         </div>
-        {% endfor %}
-        {% endwith %}
-    </div>
 
         {% block content %}{% endblock %}
     </main>
@@ -222,18 +215,231 @@
             flashContainer.remove();
         }
     </script>
+
     <footer class="dashboard-footer">
         <span>BIZBOY</span>
         <span>© 2026</span>
         <span>By Tensor Flare</span>
     </footer>
+
     <script>
-        function toggleDashboardMenu(button) {
-            const nav = document.querySelector(".dashboard-nav");
-            const isOpen = nav.classList.toggle("mobile-open");
-            button.setAttribute("aria-expanded", isOpen);
+    (() => {
+        const dock = document.getElementById("bizboyRoamDock");
+        const trigger = document.getElementById("bizboyRoamTrigger");
+        const pills = Array.from(dock ? dock.querySelectorAll(".bizboy-roam-pill") : []);
+        if (!dock || !trigger || !pills.length) return;
+
+        const EDGE_GAP = 14;
+        const PILL_GAP = 14;
+
+        let isOpen = false;
+        let isDragging = false;
+        let moved = false;
+        let startX = 0;
+        let startY = 0;
+        let baseLeft = 0;
+        let baseTop = 0;
+
+        const currentPath = window.location.pathname;
+        pills.forEach(pill => {
+            const pillPath = new URL(pill.href, window.location.origin).pathname;
+            if (pillPath === currentPath) {
+                pill.classList.add("is-active");
+            }
+        });
+
+        function dockSize() {
+            return dock.offsetWidth || 56;
         }
-</script>
+
+        function clampToViewport(left, top) {
+            const size = dockSize();
+            const maxLeft = Math.max(EDGE_GAP, window.innerWidth - size - EDGE_GAP);
+            const maxTop = Math.max(EDGE_GAP, window.innerHeight - size - EDGE_GAP);
+            return {
+                left: Math.min(Math.max(EDGE_GAP, left), maxLeft),
+                top: Math.min(Math.max(EDGE_GAP, top), maxTop)
+            };
+        }
+
+        function setDockPosition(left, top) {
+            const pos = clampToViewport(left, top);
+            dock.style.left = `${pos.left}px`;
+            dock.style.top = `${pos.top}px`;
+            dock.style.right = "auto";
+            dock.style.bottom = "auto";
+            if (isOpen) arrangeCurvedPills();
+        }
+
+        function rectsOverlap(a, b, gap) {
+            return !(
+                a.right + gap <= b.left ||
+                a.left - gap >= b.right ||
+                a.bottom + gap <= b.top ||
+                a.top - gap >= b.bottom
+            );
+        }
+
+        function placeInSideColumn(groupPills, side, cx, cy, trigBox, vw, vh, placed) {
+            const stepY = Math.max(46, Math.max(...groupPills.map(p => p.pill.offsetHeight || 36)) + PILL_GAP);
+            const count = groupPills.length;
+            const totalSpan = (count - 1) * stepY;
+
+            groupPills.forEach(({ pill, idx }) => {
+                const halfW = (pill.offsetWidth || 116) / 2;
+                const halfH = (pill.offsetHeight || 36) / 2;
+
+                let yCenter = cy - totalSpan / 2 + idx * stepY;
+                yCenter = Math.min(Math.max(EDGE_GAP + halfH, yCenter), vh - EDGE_GAP - halfH);
+
+                const horizDist = halfW + (trigBox.right - trigBox.left) / 2 + 24;
+                let xCenter = side === "left" ? cx - horizDist : cx + horizDist;
+
+                const fitsHoriz = (xCenter - halfW >= EDGE_GAP) && (xCenter + halfW <= vw - EDGE_GAP);
+                if (!fitsHoriz) {
+                    const topRowY = Math.max(EDGE_GAP + halfH, trigBox.top - 16 - halfH - idx * stepY);
+                    const centerOffset = (idx - (count - 1) / 2) * (halfW * 2 + PILL_GAP);
+                    xCenter = Math.min(Math.max(EDGE_GAP + halfW, cx + centerOffset), vw - EDGE_GAP - halfW);
+                    yCenter = topRowY;
+                }
+
+                let box = {
+                    left: xCenter - halfW,
+                    right: xCenter + halfW,
+                    top: yCenter - halfH,
+                    bottom: yCenter + halfH
+                };
+
+                let guard = 0;
+                while (
+                    guard < 24 &&
+                    (rectsOverlap(box, trigBox, PILL_GAP) || placed.some(other => rectsOverlap(box, other, PILL_GAP)))
+                ) {
+                    yCenter -= stepY * 0.55;
+                    if (yCenter - halfH < EDGE_GAP) {
+                        yCenter = Math.min(vh - EDGE_GAP - halfH, trigBox.top - halfH - 14);
+                        const shift = (guard % 2 === 0 ? 1 : -1) * Math.ceil((guard + 1) / 2) * (halfW * 0.75);
+                        xCenter = Math.min(Math.max(EDGE_GAP + halfW, cx + shift), vw - EDGE_GAP - halfW);
+                    }
+                    box = {
+                        left: xCenter - halfW,
+                        right: xCenter + halfW,
+                        top: yCenter - halfH,
+                        bottom: yCenter + halfH
+                    };
+                    guard++;
+                }
+
+                placed.push(box);
+                const dx = Math.round(xCenter - cx);
+                const dy = Math.round(yCenter - cy);
+                pill.style.transitionDelay = `${idx * 22}ms`;
+                pill.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1)`;
+            });
+        }
+
+        function arrangeCurvedPills() {
+            const rect = dock.getBoundingClientRect();
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+
+            const trigBox = {
+                left: rect.left,
+                right: rect.right,
+                top: rect.top,
+                bottom: rect.bottom
+            };
+
+            const leftGroup = [];
+            const rightGroup = [];
+            pills.forEach((pill, idx) => {
+                if (idx < 3) leftGroup.push({ pill, idx });
+                else rightGroup.push({ pill, idx });
+            });
+
+            const placed = [];
+            placeInSideColumn(leftGroup, "left", cx, cy, trigBox, vw, vh, placed);
+            placeInSideColumn(rightGroup, "right", cx, cy, trigBox, vw, vh, placed);
+        }
+
+        function collapsePills() {
+            pills.forEach((pill, i) => {
+                pill.style.transitionDelay = `${(pills.length - i) * 14}ms`;
+                pill.style.transform = "translate(-50%, -50%) scale(0.4)";
+            });
+        }
+
+        function toggleMenu(nextState) {
+            isOpen = nextState;
+            dock.classList.toggle("is-open", isOpen);
+            trigger.setAttribute("aria-expanded", String(isOpen));
+            if (isOpen) {
+                requestAnimationFrame(() => arrangeCurvedPills());
+            } else {
+                collapsePills();
+            }
+        }
+
+        trigger.addEventListener("pointerdown", e => {
+            if (e.button !== undefined && e.button !== 0) return;
+            const rect = dock.getBoundingClientRect();
+            isDragging = true;
+            moved = false;
+            startX = e.clientX;
+            startY = e.clientY;
+            baseLeft = rect.left;
+            baseTop = rect.top;
+            dock.classList.add("is-dragging");
+            trigger.setPointerCapture(e.pointerId);
+        });
+
+        trigger.addEventListener("pointermove", e => {
+            if (!isDragging) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+                moved = true;
+            }
+            if (moved) {
+                setDockPosition(baseLeft + dx, baseTop + dy);
+            }
+        });
+
+        function finishPointer(e) {
+            if (!isDragging) return;
+            isDragging = false;
+            dock.classList.remove("is-dragging");
+            if (trigger.hasPointerCapture(e.pointerId)) {
+                trigger.releasePointerCapture(e.pointerId);
+            }
+            if (!moved) {
+                toggleMenu(!isOpen);
+            }
+        }
+
+        trigger.addEventListener("pointerup", finishPointer);
+        trigger.addEventListener("pointercancel", finishPointer);
+
+        document.addEventListener("pointerdown", e => {
+            if (isOpen && !dock.contains(e.target)) {
+                toggleMenu(false);
+            }
+        });
+
+        document.addEventListener("keydown", e => {
+            if (e.key === "Escape" && isOpen) {
+                toggleMenu(false);
+            }
+        });
+
+        window.addEventListener("resize", () => {
+            const rect = dock.getBoundingClientRect();
+            setDockPosition(rect.left, rect.top);
+        });
+    })();
+    </script>
 </body>
 
 </html>
