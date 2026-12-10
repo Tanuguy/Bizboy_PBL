@@ -1,7 +1,235 @@
 {% extends "userbase.html" %}
 {% block title %}Business Analytics | BIZBOY{% endblock %}
 {% block content %}
+<style>
+    .bz-flash-wrap {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 0.65rem !important;
+        margin-bottom: 1.35rem !important;
+    }
+
+    .bz-flash-item {
+        padding: 0.85rem 1.1rem !important;
+        border-radius: 12px !important;
+        font-size: 0.88rem !important;
+        line-height: 1.45 !important;
+        color: #f8fafc !important;
+        background: rgba(15, 23, 42, 0.92) !important;
+        border: 1px solid rgba(148, 163, 184, 0.25) !important;
+        backdrop-filter: blur(8px) !important;
+    }
+
+    .bz-flash-success {
+        border-color: rgba(16, 185, 129, 0.55) !important;
+        background: linear-gradient(90deg, rgba(16, 185, 129, 0.2), rgba(15, 23, 42, 0.92)) !important;
+    }
+
+    .bz-flash-info {
+        border-color: rgba(56, 189, 248, 0.55) !important;
+        background: linear-gradient(90deg, rgba(56, 189, 248, 0.2), rgba(15, 23, 42, 0.92)) !important;
+    }
+
+    .bz-flash-warning,
+    .bz-flash-error {
+        border-color: rgba(245, 158, 11, 0.6) !important;
+        background: linear-gradient(90deg, rgba(245, 158, 11, 0.2), rgba(15, 23, 42, 0.92)) !important;
+    }
+
+    .bz-data-panel {
+        margin-bottom: 1.6rem !important;
+        padding: 1.45rem 1.6rem !important;
+        border-radius: 18px !important;
+        background: linear-gradient(145deg, rgba(17, 24, 39, 0.96), rgba(30, 41, 59, 0.82)) !important;
+        border: 1px solid rgba(148, 163, 184, 0.2) !important;
+        box-shadow: 0 14px 34px rgba(2, 6, 23, 0.42) !important;
+    }
+
+    .bz-data-grid {
+        display: grid !important;
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)) !important;
+        gap: 1rem !important;
+        align-items: end !important;
+        margin-top: 1.15rem !important;
+    }
+
+    .bz-field {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 0.42rem !important;
+    }
+
+    .bz-field label {
+        font-size: 0.75rem !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.04em !important;
+        text-transform: uppercase !important;
+        color: #94a3b8 !important;
+    }
+
+    .bz-field input,
+    .bz-field select {
+        height: 42px !important;
+        background: rgba(2, 6, 23, 0.72) !important;
+        border: 1px solid rgba(148, 163, 184, 0.25) !important;
+        border-radius: 11px !important;
+        padding: 0 0.8rem !important;
+        color: #f8fafc !important;
+        font-size: 0.88rem !important;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+    }
+
+    .bz-field input[type="file"] {
+        padding: 0.48rem 0.65rem !important;
+        font-size: 0.8rem !important;
+        color: #cbd5e1 !important;
+    }
+
+    .bz-field input:focus,
+    .bz-field select:focus {
+        outline: none !important;
+        border-color: #10b981 !important;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18) !important;
+    }
+
+    .bz-add-btn {
+        height: 42px !important;
+        background: linear-gradient(135deg, #10b981, #059669) !important;
+        color: #ecfdf5 !important;
+        font-weight: 700 !important;
+        font-size: 0.88rem !important;
+        border: none !important;
+        border-radius: 11px !important;
+        padding: 0 1.25rem !important;
+        cursor: pointer !important;
+        box-shadow: 0 6px 18px rgba(16, 185, 129, 0.28) !important;
+        transition: transform 0.15s ease, filter 0.18s ease !important;
+    }
+
+    .bz-add-btn:hover {
+        filter: brightness(1.08) !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .bz-csv-note {
+        margin-top: 0.85rem !important;
+        padding-top: 0.75rem !important;
+        border-top: 1px dashed rgba(148, 163, 184, 0.18) !important;
+        font-size: 0.78rem !important;
+        color: #94a3b8 !important;
+    }
+
+    .bz-csv-note code {
+        color: #34d399 !important;
+        background: rgba(16, 185, 129, 0.12) !important;
+        padding: 0.12rem 0.4rem !important;
+        border-radius: 6px !important;
+    }
+
+    .bz-toolbar {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        gap: 0.75rem !important;
+        margin: 0.65rem 0 1rem !important;
+        padding: 0.55rem 0.75rem !important;
+        border-radius: 12px !important;
+        background: rgba(2, 6, 23, 0.48) !important;
+        border: 1px solid rgba(148, 163, 184, 0.14) !important;
+    }
+
+    .bz-btn-row {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 0.45rem !important;
+        align-items: center !important;
+    }
+
+    .bz-nav-btn {
+        background: rgba(15, 23, 42, 0.9) !important;
+        color: #e2e8f0 !important;
+        border: 1px solid rgba(148, 163, 184, 0.25) !important;
+        border-radius: 9px !important;
+        padding: 0.46rem 0.85rem !important;
+        font-size: 0.8rem !important;
+        font-weight: 600 !important;
+        cursor: pointer !important;
+        transition: all 0.16s ease !important;
+    }
+
+    .bz-nav-btn:hover {
+        border-color: #34d399 !important;
+        color: #ffffff !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .bz-nav-btn.bz-active {
+        border-color: #10b981 !important;
+        background: rgba(16, 185, 129, 0.22) !important;
+        color: #a7f3d0 !important;
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.16) !important;
+    }
+
+    .bz-field input[type="file"].bz-file-hidden {
+        display: none !important;
+    }
+
+    .bz-file-picker {
+        display: flex !important;
+        align-items: center !important;
+        gap: 0.6rem !important;
+        height: 42px !important;
+        background: rgba(2, 6, 23, 0.72) !important;
+        border: 1px solid rgba(148, 163, 184, 0.25) !important;
+        border-radius: 11px !important;
+        padding: 0 0.55rem !important;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+        overflow: hidden !important;
+    }
+
+    .bz-file-picker:hover {
+        border-color: rgba(16, 185, 129, 0.65) !important;
+    }
+
+    .bz-file-btn {
+        flex-shrink: 0 !important;
+        background: rgba(16, 185, 129, 0.16) !important;
+        color: #34d399 !important;
+        border: 1px solid rgba(16, 185, 129, 0.4) !important;
+        border-radius: 8px !important;
+        padding: 0.34rem 0.7rem !important;
+        font-size: 0.78rem !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        transition: background-color 0.18s ease, color 0.18s ease !important;
+    }
+
+    .bz-file-btn:hover {
+        background: #10b981 !important;
+        color: #052e16 !important;
+    }
+
+    .bz-file-name {
+        font-size: 0.8rem !important;
+        color: #94a3b8 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+</style>
+
 <section class="analytics-page">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="bz-flash-wrap">
+        {% for category, msg in messages %}
+        <div class="bz-flash-item bz-flash-{{ category }}">{{ msg }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
     <div class="analytics-heading">
         <div>
             <span class="analytics-kicker">BUSINESS INTELLIGENCE</span>
@@ -16,6 +244,7 @@
             Update Data
         </a>
     </div>
+
     <div class="analytics-stats">
         <div class="analytics-stat-card">
             <div class="analytics-stat-top">
@@ -25,6 +254,7 @@
             <h2>₹{{ "{:,.2f}".format(total_sales) }}</h2>
             <p>Total recorded revenue</p>
         </div>
+
         <div class="analytics-stat-card">
             <div class="analytics-stat-top">
                 <span>Units Sold</span>
@@ -38,6 +268,7 @@
             <h2>{{ "{:,}".format(total_quantity) }}</h2>
             <p>Total quantity sold</p>
         </div>
+
         <div class="analytics-stat-card">
             <div class="analytics-stat-top">
                 <span>Business Insights</span>
@@ -54,7 +285,7 @@
 
         <div class="analytics-stat-card">
             <div class="analytics-stat-top">
-                <span>Next 1 month Forecast</span>
+                <span>Forecast Horizon</span>
                 <span class="analytics-stat-icon forecast-stat-icon">
                     <svg viewBox="0 0 24 24" fill="none">
                         <path d="m3 17 6-6 4 3 8-9M15 5h6v6" stroke="currentColor" stroke-width="1.8"
@@ -64,21 +295,95 @@
             </div>
             {% if forecast_available %}
             <h2>₹{{ "{:,.2f}".format(forecast_total) }}</h2>
-            <p>Estimated sales for the next 1 month</p>
+            <p>
+                {% if forecast_accuracy is not none %}
+                {{ forecast_model }} · {{ "{:.1f}".format(forecast_accuracy) }}% CV accuracy
+                {% else %}
+                Estimated projected sales
+                {% endif %}
+            </p>
             {% else %}
             <h2>--</h2>
             <p>Insufficient historical sales data</p>
             {% endif %}
         </div>
     </div>
+
+    <div class="bz-data-panel">
+        <div class="analytics-card-heading">
+            <div>
+                <span class="analytics-section-label">NEW SALES DATA POINT</span>
+                <h2>Add New Sales Data</h2>
+                <p>Appends new sales points without altering existing records and updates past predictions & forecasts.
+                </p>
+            </div>
+            <span class="analytics-period">APPEND ONLY</span>
+        </div>
+
+        <form method="POST" action="{{ url_for('home.add_sale_point') }}" enctype="multipart/form-data"
+            class="bz-data-grid">
+            <div class="bz-field">
+                <label for="sale_date">Date</label>
+                <input id="sale_date" type="date" name="sale_date" value="{{ default_sale_date }}" />
+            </div>
+
+            <div class="bz-field">
+                <label for="amount_of_sales">Sales Amount (₹)</label>
+                <input id="amount_of_sales" type="number" step="0.01" min="0" name="amount_of_sales"
+                    placeholder="e.g. 6500000" />
+            </div>
+
+            <div class="bz-field">
+                <label for="quantity">Quantity</label>
+                <input id="quantity" type="number" min="0" name="quantity" value="1" />
+            </div>
+
+            {% if products %}
+            <div class="bz-field">
+                <label for="product_id">Product</label>
+                <select id="product_id" name="product_id">
+                    <option value="">Default Product</option>
+                    {% for prod in products %}
+                    <option value="{{ prod.product_id }}">{{ prod.product_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+
+            <div class="bz-field">
+                <label for="csv_file">Upload CSV (Optional)</label>
+                <div class="bz-file-picker">
+                    <label for="csv_file" class="bz-file-btn">Choose CSV</label>
+                    <span id="bzFileName" class="bz-file-name">No file selected</span>
+                    <input id="csv_file" class="bz-file-hidden" type="file" name="csv_file" accept=".csv,text/csv"
+                        onchange="document.getElementById('bzFileName').textContent = this.files.length ? this.files[0].name : 'No file selected';" />
+                </div>
+            </div>
+
+            <div class="bz-field">
+                <button type="submit" class="bz-add-btn">+ Add Data</button>
+            </div>
+        </form>
+        <div class="bz-csv-note">
+            CSV columns supported: <code>date</code>, <code>amount_of_sales</code> (or <code>amount</code> /
+            <code>sales</code>), and optional <code>quantity</code>.
+        </div>
+    </div>
+
     <div class="analytics-chart-card">
         <div class="analytics-card-heading">
             <div>
                 <span class="analytics-section-label">PREDICTIVE ANALYTICS</span>
-                <h2>Future Sales Forecast</h2>
-                <p>Historical sales compared with estimated sales for the next 1 month.</p>
+                <h2>Sales & Forecast Timeline</h2>
+                <p>Symmetric past + predicted window (1M, 2M, 3M) or 3-month step navigation across available data.</p>
             </div>
-            <span class="analytics-period">1 MONTH FORECAST</span>
+            <span class="analytics-period">
+                {% if forecast_accuracy is not none %}
+                {{ "{:.1f}".format(forecast_accuracy) }}% ACCURACY · 2M DEFAULT
+                {% else %}
+                2M DEFAULT VIEW
+                {% endif %}
+            </span>
         </div>
 
         {% if forecast_available %}
@@ -88,13 +393,39 @@
                 <strong>₹{{ "{:,.2f}".format(forecast_average) }}</strong>
             </div>
             <div>
-                <span>Estimated 1-month revenue</span>
+                <span>Estimated total forecast</span>
                 <strong>₹{{ "{:,.2f}".format(forecast_total) }}</strong>
+            </div>
+            {% if forecast_accuracy is not none %}
+            <div>
+                <span>CV Accuracy ({{ forecast_model }})</span>
+                <strong>{{ "{:.2f}".format(forecast_accuracy) }}%</strong>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="bz-toolbar">
+            <div class="bz-btn-row">
+                <button type="button" class="bz-nav-btn" data-months="1" onclick="applySymmetricMonths(1, this)">1
+                    Month</button>
+                <button type="button" class="bz-nav-btn bz-active" data-months="2"
+                    onclick="applySymmetricMonths(2, this)">2 Months</button>
+                <button type="button" class="bz-nav-btn" data-months="3" onclick="applySymmetricMonths(3, this)">3
+                    Months</button>
+                <button type="button" class="bz-nav-btn" data-months="full" onclick="applyFullData(this)">Full
+                    Data</button>
+            </div>
+
+            <div class="bz-btn-row">
+                <button type="button" class="bz-nav-btn" onclick="stepThreeMonths(-1)">← Previous</button>
+                <button type="button" class="bz-nav-btn" onclick="stepThreeMonths(1)">Next →</button>
             </div>
         </div>
         {% endif %}
-        <div id="futureSalesChart" style="width: 100%;height: 400px;"></div>
+
+        <div id="futureSalesChart" style="width: 100%; height: 430px;"></div>
     </div>
+
     <div class="analytics-alert-section">
         <div class="analytics-alert-heading">
             <div>
@@ -116,7 +447,7 @@
                     <span class="analytics-alert-icon
                         {% if 'declining' in name or 'unusual' in name or 'volatility' in name %}
                             alert-warning
-                        {% elif 'growing' in name or 'forecast' in name or 'leading' in name %}
+                        {% elif 'growing' in name or 'forecast' in name or 'leading' in name or 'accuracy' in name %}
                             alert-positive
                         {% else %}
                             alert-neutral
@@ -127,7 +458,7 @@
                                 stroke-linejoin="round" />
                             <path d="M12 9v5m0 3v.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
                         </svg>
-                        {% elif 'growing' in name or 'forecast' in name or 'leading' in name %}
+                        {% elif 'growing' in name or 'forecast' in name or 'leading' in name or 'accuracy' in name %}
                         <svg viewBox="0 0 24 24" fill="none">
                             <path d="m3 17 6-6 4 3 8-9M15 5h6v6" stroke="currentColor" stroke-width="1.8"
                                 stroke-linecap="round" stroke-linejoin="round" />
@@ -163,22 +494,90 @@
         {% endif %}
     </div>
 </section>
+
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 <script>
     const forecastData = {{ forecast_chart | safe }};
-    const forecastConfig = {
+    const availableBounds = {{ available_bounds | tojson }};
+    const anchorDateStr = {{ anchor_date | tojson }};
+    const chartEl = document.getElementById("futureSalesChart");
+
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const MONTH_DAYS = 30;
+    const STEP_3M_MS = 3 * MONTH_DAYS * DAY_MS;
+
+    Plotly.newPlot(chartEl, forecastData.data, forecastData.layout, {
         responsive: true,
         displayModeBar: false
-    };
+    });
 
-    Plotly.newPlot(
-        "futureSalesChart",
-        forecastData.data,
-        forecastData.layout,
-        {
-            responsive:true,
-            displayModeBar:false
+    function getBoundsMs() {
+        if (!availableBounds || availableBounds.length < 2) return null;
+        return {
+            minMs: new Date(availableBounds[0] + "T00:00:00Z").getTime(),
+            maxMs: new Date(availableBounds[1] + "T00:00:00Z").getTime()
+        };
+    }
+
+    function setActiveFilterBtn(btn) {
+        document.querySelectorAll(".bz-btn-row .bz-nav-btn[data-months]").forEach(el => el.classList.remove("bz-active"));
+        if (btn) btn.classList.add("bz-active");
+    }
+
+    function clampWindow(startMs, endMs) {
+        const bounds = getBoundsMs();
+        if (!bounds) return [new Date(startMs).toISOString(), new Date(endMs).toISOString()];
+        const totalSpan = Math.max(DAY_MS, bounds.maxMs - bounds.minMs);
+        const span = Math.min(totalSpan, Math.max(DAY_MS, endMs - startMs));
+        let s = startMs;
+        let e = s + span;
+        if (s < bounds.minMs) {
+            s = bounds.minMs;
+            e = Math.min(bounds.maxMs, s + span);
         }
-    );
+        if (e > bounds.maxMs) {
+            e = bounds.maxMs;
+            s = Math.max(bounds.minMs, e - span);
+        }
+        return [new Date(s).toISOString(), new Date(e).toISOString()];
+    }
+
+    function applySymmetricMonths(monthsCount, btn) {
+        setActiveFilterBtn(btn);
+        const bounds = getBoundsMs();
+        if (!bounds) return;
+        const anchorMs = anchorDateStr
+            ? new Date(anchorDateStr + "T00:00:00Z").getTime()
+            : Math.floor((bounds.minMs + bounds.maxMs) / 2);
+        const halfMs = monthsCount * MONTH_DAYS * DAY_MS;
+        Plotly.relayout(chartEl, {
+            "xaxis.range": clampWindow(anchorMs - halfMs, anchorMs + halfMs)
+        });
+    }
+
+    function applyFullData(btn) {
+        setActiveFilterBtn(btn);
+        const bounds = getBoundsMs();
+        if (bounds) {
+            Plotly.relayout(chartEl, {
+                "xaxis.range": [new Date(bounds.minMs).toISOString(), new Date(bounds.maxMs).toISOString()]
+            });
+        } else {
+            Plotly.relayout(chartEl, { "xaxis.autorange": true });
+        }
+    }
+
+    function stepThreeMonths(direction) {
+        const bounds = getBoundsMs();
+        if (!bounds) return;
+        const curRange = (chartEl.layout && chartEl.layout.xaxis && chartEl.layout.xaxis.range);
+        if (!curRange || curRange.length < 2) return;
+        const startMs = new Date(curRange[0]).getTime();
+        const endMs = new Date(curRange[1]).getTime();
+        const deltaMs = direction * STEP_3M_MS;
+        Plotly.relayout(chartEl, {
+            "xaxis.range": clampWindow(startMs + deltaMs, endMs + deltaMs)
+        });
+    }
 </script>
 {% endblock %}

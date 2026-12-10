@@ -5,6 +5,7 @@ from sklearn.linear_model import LinearRegression
 from sklearn.ensemble import IsolationForest
 from xgboost import XGBRegressor
 from sklearn.metrics import mean_absolute_error,r2_score,mean_squared_error
+from sklearn.model_selection import TimeSeriesSplit
 import numpy as np
 import random
 import plotly.graph_objects as go
@@ -215,202 +216,421 @@ def process_data(df, user_id, source, product_code_map):
     db.session.flush()
     return result
 
-def create_analysis(user_id):
-    Analysis.query.filter_by(user_id=user_id, analysis_type="Automated Summary").delete(synchronize_session=False)
+_FEATURE_COLS = ["lag_1", "lag_2", "lag_3", "lag_7", "rolling_7", "dow", "month", "trend"]
+
+
+def _build_features(series: pd.Series):
+    df = pd.DataFrame({"sales": series.astype(float)})
+    df["lag_1"] = df["sales"].shift(1)
+    df["lag_2"] = df["sales"].shift(2)
+    df["lag_3"] = df["sales"].shift(3)
+    df["lag_7"] = df["sales"].shift(7)
+    df["rolling_7"] = df["sales"].shift(1).rolling(7).mean()
+    df["dow"] = df.index.dayofweek.astype(float)
+    df["month"] = df.index.month.astype(float)
+    df["trend"] = np.arange(len(df), dtype=float)
+    df = df.dropna()
+    return df[_FEATURE_COLS].to_numpy(dtype=float), df["sales"].to_numpy(dtype=float)
+
+
+def _calc_accuracy_pct(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    mask = y_true > 0
+    if not np.any(mask):
+        return float("nan")
+    mape = float(np.mean(np.abs((y_true[mask] - y_pred[mask]) / y_true[mask])) * 100.0)
+    return max(0.0, 100.0 - mape)
+
+
+def _model_factories():
+    return {
+        "Linear Regression": lambda: LinearRegression(),
+        "XGBoost": lambda: XGBRegressor(
+            n_estimators=120,
+            max_depth=3,
+            learning_rate=0.06,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            objective="reg:squarederror",
+            random_state=42,
+            n_jobs=-1,
+            tree_method="hist",
+        ),
+    }
+
+
+def _evaluate_and_forecast_daily(daily_df: pd.DataFrame, forecast_days: int = 180):
+    series = daily_df["sales"].astype(float)
+    last_date = series.index[-1]
+    future_dates = pd.DatetimeIndex([last_date + pd.Timedelta(days=d) for d in range(1, forecast_days + 1)])
+
+    if len(series) < 30:
+        X_short = np.column_stack([
+            series.index.dayofweek.to_numpy(dtype=float),
+            np.arange(len(series), dtype=float),
+        ])
+        y_short = series.to_numpy(dtype=float)
+        model = LinearRegression().fit(X_short, y_short)
+
+        base_idx = float(len(series))
+        preds = []
+        for step, dt in enumerate(future_dates):
+            row = np.array([[float(dt.dayofweek), base_idx + step]], dtype=float)
+            preds.append(max(0.0, float(model.predict(row)[0])))
+
+        return {
+            "insufficient_data": True,
+            "best_name": "Linear Regression",
+            "best_accuracy": float("nan"),
+            "best_mae": float("nan"),
+            "model_reports": [],
+            "dates": future_dates,
+            "predictions": np.array(preds, dtype=float),
+        }
+
+    X, y = _build_features(series)
+    n_splits = min(5, max(2, len(y) // 5))
+    tscv = TimeSeriesSplit(n_splits=n_splits)
+
+    model_reports = []
+    best_report = None
+    best_factory = None
+
+    for model_name, make_model in _model_factories().items():
+        fold_accs = []
+        fold_maes = []
+        fold_rmses = []
+
+        try:
+            for train_idx, val_idx in tscv.split(X):
+                m = make_model()
+                m.fit(X[train_idx], y[train_idx])
+                preds = np.maximum(0.0, m.predict(X[val_idx]))
+                actuals = y[val_idx]
+
+                fold_accs.append(_calc_accuracy_pct(actuals, preds))
+                fold_maes.append(float(mean_absolute_error(actuals, preds)))
+                fold_rmses.append(float(np.sqrt(mean_squared_error(actuals, preds))))
+
+            valid_accs = [a for a in fold_accs if not np.isnan(a)]
+            mean_acc = float(np.mean(valid_accs)) if valid_accs else float("nan")
+            mean_mae = float(np.mean(fold_maes))
+            mean_rmse = float(np.mean(fold_rmses))
+
+            diffs = np.diff(valid_accs)
+            continually_dropping = len(diffs) > 0 and all(d < 0 for d in diffs)
+
+            report = {
+                "model_name": model_name,
+                "accuracy": mean_acc,
+                "mae": mean_mae,
+                "rmse": mean_rmse,
+                "fold_accuracies": valid_accs,
+                "continually_dropping": continually_dropping,
+            }
+            model_reports.append(report)
+
+            current_score = mean_acc if not np.isnan(mean_acc) else -mean_mae
+            best_score = (
+                best_report["accuracy"]
+                if (best_report is not None and not np.isnan(best_report["accuracy"]))
+                else (-best_report["mae"] if best_report is not None else -np.inf)
+            )
+            if best_report is None or current_score > best_score:
+                best_report = report
+                best_factory = make_model
+        except Exception as err:
+            print(f"{model_name} CV failed: {err}")
+
+    if best_report is None or best_factory is None:
+        return {
+            "insufficient_data": True,
+            "best_name": "None",
+            "best_accuracy": float("nan"),
+            "best_mae": float("nan"),
+            "model_reports": [],
+            "dates": future_dates,
+            "predictions": np.zeros(forecast_days, dtype=float),
+        }
+
+    final_model = best_factory()
+    final_model.fit(X, y)
+
+    hist_vals = list(series.to_numpy(dtype=float))
+    base_trend = float(len(series) - 1)
+    daily_preds = []
+
+    for step, dt in enumerate(future_dates, start=1):
+        row = np.array([[
+            hist_vals[-1],
+            hist_vals[-2],
+            hist_vals[-3],
+            hist_vals[-7],
+            float(np.mean(hist_vals[-7:])),
+            float(dt.dayofweek),
+            float(dt.month),
+            base_trend + step,
+        ]], dtype=float)
+        pred_val = max(0.0, float(final_model.predict(row)[0]))
+        daily_preds.append(pred_val)
+        hist_vals.append(pred_val)
+
+    return {
+        "insufficient_data": False,
+        "n_splits": n_splits,
+        "best_name": best_report["model_name"],
+        "best_accuracy": best_report["accuracy"],
+        "best_mae": best_report["mae"],
+        "model_reports": model_reports,
+        "dates": future_dates,
+        "predictions": np.array(daily_preds, dtype=float),
+    }
+
+
+def _replace_automated_summaries(user_id, new_records):
+    try:
+        existing = (
+            Analysis.query
+            .filter_by(user_id=user_id, analysis_type="Automated Summary")
+            .order_by(Analysis.ana_id.asc())
+            .all()
+        )
+
+        shared_count = min(len(existing), len(new_records))
+        for idx in range(shared_count):
+            existing[idx].ana_name = new_records[idx].ana_name
+            existing[idx].description = new_records[idx].description
+            existing[idx].analysis_type = "Automated Summary"
+
+        if len(new_records) > shared_count:
+            db.session.add_all(new_records[shared_count:])
+
+        if len(existing) > shared_count:
+            extra_ids = [row.ana_id for row in existing[shared_count:]]
+            for start in range(0, len(extra_ids), 250):
+                chunk = extra_ids[start:start + 250]
+                Analysis.query.filter(Analysis.ana_id.in_(chunk)).delete(synchronize_session=False)
+
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+def create_analysis(user_id, daily_df=None, forecast_days=180):
     analyses = []
-    add_analysis = lambda name, description: analyses.append(Analysis(user_id=user_id, ana_name=name, description=description, analysis_type="Automated Summary"))
+    add_analysis = lambda name, description: analyses.append(
+        Analysis(user_id=user_id, ana_name=name, description=description, analysis_type="Automated Summary")
+    )
+
     total_products = Product.query.filter_by(user_id=user_id).count()
     total_sales_records = Sales.query.filter_by(user_id=user_id).count()
     total_production = Production.query.filter_by(user_id=user_id).count()
     total_customers = CustomerData.query.filter_by(user_id=user_id).count()
-    total_sales = float(db.session.query(func.coalesce(func.sum(Sales.amount_of_sales), 0)).filter(Sales.user_id == user_id).scalar() or 0)
-    total_expenses = float(db.session.query(func.coalesce(func.sum(Expenses.price), 0)).filter(Expenses.user_id == user_id).scalar() or 0)
+
+    totals_row = (
+        db.session.query(
+            func.coalesce(func.sum(Sales.amount_of_sales), 0),
+            func.avg(Sales.amount_of_sales),
+        )
+        .filter(Sales.user_id == user_id)
+        .one()
+    )
+    total_sales = float(totals_row[0] or 0.0)
+    average_sale = totals_row[1]
+
+    total_expenses = float(
+        db.session.query(func.coalesce(func.sum(Expenses.price), 0))
+        .filter(Expenses.user_id == user_id)
+        .scalar()
+        or 0.0
+    )
     net_amount = total_sales - total_expenses
-    add_analysis("Business Data Insights", f"Your business contains {total_products} products, {total_sales_records} sales records, {total_production} production records and {total_customers} customer records. Total recorded sales are ₹{total_sales:,.2f}, expenses are ₹{total_expenses:,.2f}, and sales minus recorded expenses are ₹{net_amount:,.2f}.")
 
-    average_sale = db.session.query(func.avg(Sales.amount_of_sales)).filter(Sales.user_id == user_id).scalar()
+    add_analysis(
+        "Business Data Insights",
+        f"Your business contains {total_products} products, {total_sales_records} sales records, "
+        f"{total_production} production records and {total_customers} customer records. "
+        f"Total recorded sales are ₹{total_sales:,.2f}, expenses are ₹{total_expenses:,.2f}, "
+        f"and sales minus recorded expenses are ₹{net_amount:,.2f}."
+    )
+
     if average_sale is not None:
-        add_analysis("Average Sales Value", f"The average recorded transaction value is ₹{float(average_sale):,.2f} across {total_sales_records} sales records.")
+        add_analysis(
+            "Average Sales Value",
+            f"The average recorded transaction value is ₹{float(average_sale):,.2f} across {total_sales_records} sales records."
+        )
 
-    daily_rows = db.session.query(func.date(Sales.time_period).label("day"),func.sum(Sales.amount_of_sales).label("sales"),func.sum(Sales.quantity).label("quantity")).filter(Sales.user_id == user_id,Sales.time_period.isnot(None)).group_by(func.date(Sales.time_period)).order_by(func.date(Sales.time_period)).all()
-    daily_sales = pd.DataFrame(daily_rows, columns=["date", "sales", "quantity"])
+    if daily_df is None:
+        daily_rows = (
+            db.session.query(
+                func.date(Sales.time_period).label("day"),
+                func.sum(Sales.amount_of_sales).label("sales"),
+            )
+            .filter(Sales.user_id == user_id, Sales.time_period.isnot(None))
+            .group_by(func.date(Sales.time_period))
+            .order_by(func.date(Sales.time_period))
+            .all()
+        )
+        if daily_rows:
+            daily_df = pd.DataFrame(daily_rows, columns=["date", "sales"])
+            daily_df["date"] = pd.to_datetime(daily_df["date"], errors="coerce")
+            daily_df["sales"] = pd.to_numeric(daily_df["sales"], errors="coerce").fillna(0.0)
+            daily_df = daily_df.dropna(subset=["date"]).set_index("date").sort_index().resample("D").sum()
+        else:
+            daily_df = pd.DataFrame(columns=["sales"])
 
-    if not daily_sales.empty:
-        daily_sales["date"] = pd.to_datetime(daily_sales["date"], errors="coerce")
-        daily_sales["sales"] = pd.to_numeric(daily_sales["sales"], errors="coerce").fillna(0)
-        daily_sales["quantity"] = pd.to_numeric(daily_sales["quantity"], errors="coerce").fillna(0)
-        daily_sales = daily_sales.dropna(subset=["date"]).set_index("date").sort_index()
+    cv_forecast = None
+    if not daily_df.empty:
+        series = daily_df["sales"].astype(float)
 
-        daily_sales = daily_sales.resample("D").sum()
-
-        if len(daily_sales) >= 2:
-            first_value = float(daily_sales["sales"].iloc[0])
-            last_value = float(daily_sales["sales"].iloc[-1])
+        if len(series) >= 2:
+            first_value = float(series.iloc[0])
+            last_value = float(series.iloc[-1])
             change = last_value - first_value
             trend = "increased" if change > 0 else "decreased" if change < 0 else "remained unchanged"
-            add_analysis("Historical Sales Change", f"Recorded daily sales changed from ₹{first_value:,.2f} to ₹{last_value:,.2f} between {daily_sales.index[0].date()} and {daily_sales.index[-1].date()}. Sales {trend} by ₹{abs(change):,.2f}.")
+            add_analysis(
+                "Historical Sales Change",
+                f"Recorded daily sales changed from ₹{first_value:,.2f} to ₹{last_value:,.2f} "
+                f"between {series.index[0].date()} and {series.index[-1].date()}. "
+                f"Sales {trend} by ₹{abs(change):,.2f}."
+            )
 
-        if len(daily_sales) >= 5:
-            mean_sales = float(daily_sales["sales"].mean())
-            variation = float(daily_sales["sales"].std(ddof=0))
-            cv = variation / mean_sales * 100 if mean_sales > 0 else 0
+        if len(series) >= 5:
+            mean_sales = float(series.mean())
+            variation = float(series.std(ddof=0))
+            cv = variation / mean_sales * 100.0 if mean_sales > 0 else 0.0
             level = "high" if cv > 50 else "moderate" if cv > 20 else "low"
-            add_analysis("Sales Volatility", f"Daily sales have a coefficient of variation of {cv:.2f}%, indicating {level} variation relative to their average.")
+            add_analysis(
+                "Sales Volatility",
+                f"Daily sales have a coefficient of variation of {cv:.2f}%, indicating {level} variation relative to their average."
+            )
 
-        if len(daily_sales) >= 10:
-            values = daily_sales["sales"].to_numpy().reshape(-1, 1)
+        if len(series) >= 10:
+            values = series.to_numpy(dtype=float).reshape(-1, 1)
             detector = IsolationForest(contamination="auto", random_state=42)
-            detector.fit(values)
-            unusual = daily_sales.loc[detector.predict(values) == -1, "sales"]
-
+            unusual = series.loc[detector.fit_predict(values) == -1]
             if not unusual.empty:
-                unusual_text = ", ".join(f"{date.date()}: ₹{amount:,.2f}" for date, amount in unusual.sort_values().tail(5).items())
-                add_analysis("Unusual Sales Detection", f"Isolation Forest identified unusual daily sales values: {unusual_text}. Review these records for exceptional orders, promotions, or possible data errors.")
+                unusual_text = ", ".join(
+                    f"{dt.date()}: ₹{amt:,.2f}" for dt, amt in unusual.sort_values().tail(5).items()
+                )
+                add_analysis(
+                    "Unusual Sales Detection",
+                    f"Isolation Forest identified unusual daily sales values: {unusual_text}. "
+                    f"Review these records for exceptional orders, promotions, or possible data errors."
+                )
 
-        def make_features(series):
-            frame = pd.DataFrame({"sales": series})
-            frame["lag_1"] = frame["sales"].shift(1)
-            frame["lag_2"] = frame["sales"].shift(2)
-            frame["lag_3"] = frame["sales"].shift(3)
-            frame["lag_7"] = frame["sales"].shift(7)
-            frame["rolling_7"] = frame["sales"].shift(1).rolling(7).mean()
-            frame["day_of_week"] = frame.index.dayofweek
-            frame["month"] = frame.index.month
-            frame["trend"] = np.arange(len(frame))
-            return frame.dropna()
+        cv_forecast = _evaluate_and_forecast_daily(daily_df, forecast_days=forecast_days)
 
-        if len(daily_sales) >= 30:
-            series = daily_sales["sales"].astype(float)
-            features = make_features(series)
-
-            X = features.drop(columns=["sales"])
-            y = features["sales"]
-
-            split = int(len(features) * 0.8)
-            X_train, X_test = X.iloc[:split], X.iloc[split:]
-            y_train, y_test = y.iloc[:split], y.iloc[split:]
-
-            models = {
-                "Linear Regression": LinearRegression(),
-                "XGBoost": XGBRegressor(n_estimators=150,max_depth=3,learning_rate=0.05,subsample=0.8,colsample_bytree=0.8,objective="reg:squarederror",random_state=42,n_jobs=-1)
-            }
-            model_results = {}
-            fitted_models = {}
-            print("\n========== BIZBOY SALES MODEL EVALUATION ==========")
-            for model_name, model in models.items():
-                try:
-                    model.fit(X_train, y_train)
-                    predictions = np.maximum(0, model.predict(X_test))
-                    mae = mean_absolute_error(y_test, predictions)
-                    rmse = np.sqrt(mean_squared_error(y_test, predictions))
-                    r2 = r2_score(y_test, predictions) if len(y_test) >= 2 else float("nan")
-                    model_results[model_name] = {"MAE": mae, "RMSE": rmse, "R2": r2}
-                    fitted_models[model_name] = model
-                    print(f"\n{model_name}")
-                    print(f"MAE: ₹{mae:,.2f}")
-                    print(f"RMSE: ₹{rmse:,.2f}")
-                    print(f"R² Score: {r2:.4f}")
-                    add_analysis(f"{model_name} Evaluation", f"Chronological test evaluation: MAE ₹{mae:,.2f}, RMSE ₹{rmse:,.2f}, R² {r2:.4f}. These are test-set metrics, not training accuracy.")
-                except Exception as model_error:
-                    print(f"{model_name} failed: {model_error}")
-            print("\n===================================================\n")
-
-            if fitted_models:
-                best_name = min(model_results, key=lambda name: model_results[name]["MAE"])
-                best_model = fitted_models[best_name]
-                add_analysis("Best Forecasting Model", f"{best_name} achieved the lowest test MAE of ₹{model_results[best_name]['MAE']:,.2f} among the successfully evaluated models. Model selection is based on historical test performance.")
-                future_series = series.copy()
-                future_predictions = []
-                for step in range(7):
-                    next_date = future_series.index[-1] + pd.Timedelta(days=1)
-                    next_features = pd.DataFrame([{
-                        "lag_1": future_series.iloc[-1],
-                        "lag_2": future_series.iloc[-2],
-                        "lag_3": future_series.iloc[-3],
-                        "lag_7": future_series.iloc[-7],
-                        "rolling_7": future_series.iloc[-7:].mean(),
-                        "day_of_week": next_date.dayofweek,
-                        "month": next_date.month,
-                        "trend": len(future_series)
-                    }], index=[next_date])
-                    prediction = max(0.0, float(best_model.predict(next_features)[0]))
-                    future_predictions.append((next_date, prediction))
-                    future_series.loc[next_date] = prediction
-                forecast_total = sum(value for date, value in future_predictions)
-                forecast_average = forecast_total / 7
-                forecast_text = ", ".join(f"{date.strftime('%d %b')}: ₹{value:,.2f}" for date, value in future_predictions)
-                add_analysis("Next 7 Days Sales Forecast", f"{best_name} forecasts total sales of approximately ₹{forecast_total:,.2f} over the next 7 calendar days, averaging ₹{forecast_average:,.2f} per day. Daily estimates: {forecast_text}. These are model estimates, not guaranteed revenue.")
-                previous_week = float(series.tail(7).sum())
-                if previous_week > 0:
-                    forecast_change = (forecast_total - previous_week) / previous_week * 100
-                    direction = "increase" if forecast_change > 0 else "decrease" if forecast_change < 0 else "no change"
-                    add_analysis("Forecasted Sales Trend", f"The next 7-day forecast indicates a possible {abs(forecast_change):.2f}% {direction} compared with the previous 7 recorded calendar days.")
-
+        if cv_forecast["insufficient_data"]:
+            add_analysis(
+                "Sales Forecast Data Requirement",
+                f"There are {len(series)} daily observations. At least 30 calendar days are recommended before "
+                f"comparing Linear Regression and XGBoost with full time-series cross-validation."
+            )
         else:
-            add_analysis("Sales Forecast Data Requirement", f"There are {len(daily_sales)} daily observations. At least 30 calendar days are required by this forecasting setup before comparing Linear Regression and XGBoost reliably. More history may improve evaluation.")
-    product_rows = db.session.query(Sales.product_id,Product.product_name,func.date(Sales.time_period).label("day"),func.sum(Sales.quantity).label("quantity"),func.sum(Sales.amount_of_sales).label("revenue")).join(Product,(Sales.product_id == Product.product_id) &
-    (Product.user_id == user_id)).filter(Sales.user_id == user_id,Sales.time_period.isnot(None)).group_by(Sales.product_id,Product.product_name,func.date(Sales.time_period)).order_by(Sales.product_id,func.date(Sales.time_period)).all()
+            for rep in cv_forecast["model_reports"]:
+                chain = " -> ".join(f"{a:.1f}%" for a in rep["fold_accuracies"])
+                trend_note = (
+                    "Accuracy went down continually across folds."
+                    if rep["continually_dropping"]
+                    else "Accuracy did not decrease continually across every fold."
+                )
+                add_analysis(
+                    f"{rep['model_name']} CV Accuracy",
+                    f"Accuracy: {rep['accuracy']:.2f}% (MAE ₹{rep['mae']:,.2f}, RMSE ₹{rep['rmse']:,.2f}) "
+                    f"across {cv_forecast['n_splits']} folds. Progression: {chain}. {trend_note}"
+                )
+
+            preds = cv_forecast["predictions"]
+            forecast_total = float(preds.sum())
+            forecast_avg = float(preds.mean())
+            add_analysis(
+                "Best Forecasting Model",
+                f"{cv_forecast['best_name']} led cross-validation with {cv_forecast['best_accuracy']:.2f}% accuracy "
+                f"(MAE ₹{cv_forecast['best_mae']:,.2f}), projecting ₹{forecast_avg:,.2f}/day "
+                f"(₹{forecast_total:,.2f} total) over {forecast_days} days."
+            )
+
+    product_rows = (
+        db.session.query(
+            Sales.product_id,
+            Product.product_name,
+            func.date(Sales.time_period).label("day"),
+            func.sum(Sales.quantity).label("quantity"),
+            func.sum(Sales.amount_of_sales).label("revenue"),
+        )
+        .join(Product, (Sales.product_id == Product.product_id) & (Product.user_id == user_id))
+        .filter(Sales.user_id == user_id, Sales.time_period.isnot(None))
+        .group_by(Sales.product_id, Product.product_name, func.date(Sales.time_period))
+        .order_by(Sales.product_id, func.date(Sales.time_period))
+        .all()
+    )
     product_df = pd.DataFrame(product_rows, columns=["product_id", "product_name", "date", "quantity", "revenue"])
 
     if not product_df.empty:
         product_df["date"] = pd.to_datetime(product_df["date"], errors="coerce")
-        product_df["quantity"] = pd.to_numeric(product_df["quantity"], errors="coerce").fillna(0)
-        product_df["revenue"] = pd.to_numeric(product_df["revenue"], errors="coerce").fillna(0)
+        product_df["quantity"] = pd.to_numeric(product_df["quantity"], errors="coerce").fillna(0.0)
+        product_df["revenue"] = pd.to_numeric(product_df["revenue"], errors="coerce").fillna(0.0)
         product_df = product_df.dropna(subset=["date"])
         latest_date = product_df["date"].max().normalize()
         recent_start = latest_date - pd.Timedelta(days=6)
         previous_start = latest_date - pd.Timedelta(days=13)
+
         product_insights = []
         for product_id, group in product_df.groupby("product_id"):
             recent = float(group.loc[group["date"] >= recent_start, "quantity"].sum())
             previous = float(group.loc[(group["date"] >= previous_start) & (group["date"] < recent_start), "quantity"].sum())
             if recent == 0 and previous == 0:
                 continue
-            if previous > 0:
-                growth = (recent - previous) / previous * 100
-                direction = "growing" if growth > 0 else "declining" if growth < 0 else "stable"
-            elif recent > 0:
-                growth = None
-                direction = "new or recently active"
-            else:
-                growth = -100
-                direction = "no recent demand"
+            growth = ((recent - previous) / previous * 100.0) if previous > 0 else None
             product_name = str(group["product_name"].iloc[0] or f"Product {product_id}")
             product_insights.append({
                 "name": product_name,
                 "recent": recent,
                 "previous": previous,
                 "growth": growth,
-                "direction": direction,
-                "revenue": float(group["revenue"].sum())
+                "revenue": float(group["revenue"].sum()),
             })
+
         growing = sorted([p for p in product_insights if p["growth"] is not None and p["growth"] > 0], key=lambda p: p["growth"], reverse=True)
         declining = sorted([p for p in product_insights if p["growth"] is not None and p["growth"] < 0], key=lambda p: p["growth"])
-        for item in growing[:5]:
-            add_analysis("Growing Product Demand", f"{item['name']} sold {item['recent']:,.0f} units in the latest 7 calendar days compared with {item['previous']:,.0f} in the previous 7 days. Recorded quantity demand increased by {item['growth']:.2f}%. Consider checking stock availability.")
-        for item in declining[:5]:
-            add_analysis("Declining Product Demand", f"{item['name']} sold {item['recent']:,.0f} units in the latest 7 calendar days compared with {item['previous']:,.0f} in the previous 7 days. Recorded quantity demand declined by {abs(item['growth']):.2f}%. Review pricing, availability, and customer interest.")
-        if not growing and not declining:
-            add_analysis("Product Demand Trends", "No clear growing or declining product demand was identified from the available 7-day comparisons.")
-        top_product = max(product_insights, key=lambda p: p["revenue"], default=None)
 
+        for item in growing[:5]:
+            add_analysis(
+                "Growing Product Demand",
+                f"{item['name']} sold {item['recent']:,.0f} units in the latest 7 days vs {item['previous']:,.0f} "
+                f"in the prior 7 days (+{item['growth']:.2f}%). Check stock availability."
+            )
+        for item in declining[:5]:
+            add_analysis(
+                "Declining Product Demand",
+                f"{item['name']} sold {item['recent']:,.0f} units in the latest 7 days vs {item['previous']:,.0f} "
+                f"in the prior 7 days ({item['growth']:.2f}%). Review pricing and availability."
+            )
+        if not growing and not declining:
+            add_analysis("Product Demand Trends", "No clear growing or declining product demand was identified from 7-day comparisons.")
+
+        top_product = max(product_insights, key=lambda p: p["revenue"], default=None)
         if top_product:
-            add_analysis("Leading Product", f"{top_product['name']} has the highest recorded product revenue among the analyzed products, approximately ₹{top_product['revenue']:,.2f}.")
+            add_analysis(
+                "Leading Product",
+                f"{top_product['name']} has the highest recorded revenue among analyzed products at ₹{top_product['revenue']:,.2f}."
+            )
+
     if total_sales > 0:
         if net_amount >= 0:
-            add_analysis("Sales and Expense Outlook", f"Recorded sales exceed recorded expenses by ₹{net_amount:,.2f}. This is a basic difference, not necessarily accounting profit.")
+            add_analysis("Sales and Expense Outlook", f"Recorded sales exceed recorded expenses by ₹{net_amount:,.2f}.")
         else:
-            add_analysis("Sales and Expense Outlook", f"Recorded expenses exceed recorded sales by ₹{abs(net_amount):,.2f}. Review business costs and revenue.")
+            add_analysis("Sales and Expense Outlook", f"Recorded expenses exceed recorded sales by ₹{abs(net_amount):,.2f}.")
+
     if total_production:
-        add_analysis("Production Data Coverage", f"The database contains {total_production} production records. Compare production quantities with sales demand to identify potential inventory gaps.")
+        add_analysis("Production Data Coverage", f"The database contains {total_production} production records.")
 
     if total_customers:
-        add_analysis("Customer Data Coverage", f"The database contains {total_customers} customer records. Linking customer IDs with sales can enable customer segmentation and purchasing-pattern analysis.")
+        add_analysis("Customer Data Coverage", f"The database contains {total_customers} customer records.")
 
-    db.session.add_all(analyses[:25])
-    db.session.commit()
-    
-    print(f"BIZBOY: Generated {min(len(analyses), 25)} automated business insights.")
+    _replace_automated_summaries(user_id, analyses[:25])
+    return cv_forecast
 
 def apply_dark(fig):
     fig.update_layout(
@@ -725,6 +945,144 @@ def products():
     return render_template("product.html", products=products_list, total_products=total_products, search=search, page=page, total_pages=total_pages, start_record=start_record, end_record=end_record)
 
 
+@home.route("/analysis/add-sale", methods=["POST"])
+def add_sale_point():
+    if "user_id" not in session:
+        return redirect(url_for("home.homepg"))
+
+    user_id = session["user_id"]
+    user = db.session.get(User, user_id)
+    if not user:
+        session.pop("user_id", None)
+        return redirect(url_for("home.homepg"))
+
+    raw_date = (request.form.get("sale_date") or "").strip()
+    raw_amount = (request.form.get("amount_of_sales") or "").strip()
+    raw_qty = (request.form.get("quantity") or "1").strip()
+    raw_product_id = (request.form.get("product_id") or "").strip()
+    csv_file = request.files.get("csv_file")
+
+    product_id = None
+    if raw_product_id.isdigit():
+        candidate = Product.query.filter_by(product_id=int(raw_product_id), user_id=user_id).first()
+        if candidate:
+            product_id = candidate.product_id
+
+    if product_id is None:
+        fallback_product = (
+            Product.query
+            .filter_by(user_id=user_id)
+            .order_by(Product.product_id.asc())
+            .first()
+        )
+        if fallback_product:
+            product_id = fallback_product.product_id
+        else:
+            default_product = Product(user_id=user_id, product_name="General Product")
+            db.session.add(default_product)
+            db.session.flush()
+            product_id = default_product.product_id
+
+    today = date.today()
+    new_sales_rows = []
+    added_dates = []
+    after_today_dates = []
+
+    if raw_date and raw_amount:
+        try:
+            sale_dt = datetime.strptime(raw_date, "%Y-%m-%d")
+            amount = float(raw_amount)
+            quantity = max(0, int(float(raw_qty))) if raw_qty else 1
+            if amount < 0:
+                raise ValueError("Sales amount cannot be negative.")
+
+            if sale_dt.date() > today:
+                after_today_dates.append(sale_dt.date())
+
+            new_sales_rows.append(
+                Sales(
+                    user_id=user_id,
+                    product_id=product_id,
+                    amount_of_sales=amount,
+                    quantity=quantity,
+                    time_period=sale_dt,
+                )
+            )
+            added_dates.append(sale_dt.date())
+        except Exception as err:
+            flash(f"Could not add sales entry: {err}", "warning")
+
+    if csv_file and csv_file.filename:
+        try:
+            content = csv_file.stream.read().decode("utf-8-sig", errors="ignore")
+            csv_df = pd.read_csv(io.StringIO(content))
+            csv_df.columns = [str(c).strip().lower() for c in csv_df.columns]
+
+            date_col = next((c for c in ("date", "sale_date", "time_period", "day") if c in csv_df.columns), None)
+            amt_col = next((c for c in ("amount_of_sales", "amount", "sales", "revenue") if c in csv_df.columns), None)
+            qty_col = next((c for c in ("quantity", "qty", "units") if c in csv_df.columns), None)
+
+            if not date_col or not amt_col:
+                raise ValueError("CSV must include a date column and a sales/amount column.")
+
+            for _, row in csv_df.iterrows():
+                dt_parsed = pd.to_datetime(row[date_col], errors="coerce")
+                amt_val = pd.to_numeric(row[amt_col], errors="coerce")
+                if pd.isna(dt_parsed) or pd.isna(amt_val) or float(amt_val) < 0:
+                    continue
+
+                qty_val = 1
+                if qty_col:
+                    q_num = pd.to_numeric(row[qty_col], errors="coerce")
+                    if not pd.isna(q_num) and float(q_num) >= 0:
+                        qty_val = int(float(q_num))
+
+                sale_dt = dt_parsed.to_pydatetime().replace(hour=0, minute=0, second=0, microsecond=0)
+                if sale_dt.date() > today:
+                    after_today_dates.append(sale_dt.date())
+
+                new_sales_rows.append(
+                    Sales(
+                        user_id=user_id,
+                        product_id=product_id,
+                        amount_of_sales=float(amt_val),
+                        quantity=qty_val,
+                        time_period=sale_dt,
+                    )
+                )
+                added_dates.append(sale_dt.date())
+        except Exception as err:
+            flash(f"CSV import issue: {err}", "warning")
+
+    if not new_sales_rows:
+        flash("Please enter a valid date and sales amount or upload a valid CSV file.", "warning")
+        return redirect(url_for("home.analysis"))
+
+    try:
+        db.session.add_all(new_sales_rows)
+        db.session.commit()
+    except Exception as err:
+        db.session.rollback()
+        flash(f"Database error while saving new sales data: {err}", "error")
+        return redirect(url_for("home.analysis"))
+
+    latest_added_str = max(added_dates).strftime("%Y-%m-%d")
+    flash(
+        f"Added {len(new_sales_rows)} new sales point(s) (latest: {latest_added_str}). "
+        f"Existing records were untouched; forecasts and insights have been refreshed.",
+        "success",
+    )
+
+    if after_today_dates:
+        far_dates = ", ".join(sorted({d.strftime("%d %b %Y") for d in after_today_dates}))
+        flash(
+            f"Date notice: You entered date(s) after today ({far_dates}). "
+            f"Past-data evaluation focuses on historical records up to today; use the arrows or filter buttons to browse available dates.",
+            "info",
+        )
+
+    return redirect(url_for("home.analysis", highlight_date=latest_added_str))
+
 
 @home.route("/analysis")
 def analysis():
@@ -738,88 +1096,206 @@ def analysis():
         session.pop("user_id", None)
         return redirect(url_for("home.homepg"))
 
+    highlight_raw = (request.args.get("highlight_date") or "").strip()
+    highlight_ts = pd.to_datetime(highlight_raw, errors="coerce")
+
+    horizon_days = 180
+
+    daily_rows = (
+        db.session.query(
+            func.date(Sales.time_period).label("day"),
+            func.sum(Sales.amount_of_sales).label("sales"),
+        )
+        .filter(Sales.user_id == user_id, Sales.time_period.isnot(None))
+        .group_by(func.date(Sales.time_period))
+        .order_by(func.date(Sales.time_period))
+        .all()
+    )
+
+    daily_df = pd.DataFrame(columns=["sales"])
+    if daily_rows:
+        daily_df = pd.DataFrame(daily_rows, columns=["date", "sales"])
+        daily_df["date"] = pd.to_datetime(daily_df["date"], errors="coerce")
+        daily_df["sales"] = pd.to_numeric(daily_df["sales"], errors="coerce").fillna(0.0)
+        daily_df = daily_df.dropna(subset=["date"]).set_index("date").sort_index().resample("D").sum()
+
+    cv_forecast = None
     try:
-        create_analysis(user_id)
+        cv_forecast = create_analysis(user_id, daily_df=daily_df, forecast_days=horizon_days)
     except Exception as error:
         db.session.rollback()
         print("ANALYSIS UPDATE ERROR:", error)
 
-    analysis = Analysis.query.filter_by(user_id=user_id, analysis_type="Automated Summary").order_by(Analysis.ana_id.desc()).all()
+    analysis_records = (
+        Analysis.query
+        .filter_by(user_id=user_id, analysis_type="Automated Summary")
+        .order_by(Analysis.ana_id.desc())
+        .all()
+    )
 
-    total_sales = float(db.session.query(func.coalesce(func.sum(Sales.amount_of_sales), 0)).filter(Sales.user_id == user_id).scalar() or 0)
-    total_quantity = int(db.session.query(func.coalesce(func.sum(Sales.quantity), 0)).filter(Sales.user_id == user_id).scalar() or 0)
+    products = (
+        Product.query
+        .filter_by(user_id=user_id)
+        .order_by(Product.product_name.asc())
+        .all()
+    )
 
-    daily_rows = db.session.query(func.date(Sales.time_period).label("day"), func.sum(Sales.amount_of_sales).label("sales")).filter(Sales.user_id == user_id, Sales.time_period.isnot(None)).group_by(func.date(Sales.time_period)).order_by(func.date(Sales.time_period)).all()
+    summary_row = (
+        db.session.query(
+            func.coalesce(func.sum(Sales.amount_of_sales), 0),
+            func.coalesce(func.sum(Sales.quantity), 0),
+        )
+        .filter(Sales.user_id == user_id)
+        .one()
+    )
+    total_sales = float(summary_row[0] or 0.0)
+    total_quantity = int(summary_row[1] or 0)
 
     forecast_chart = go.Figure()
     forecast_available = False
-    forecast_total = 0
-    forecast_average = 0
+    forecast_total = 0.0
+    forecast_average = 0.0
+    forecast_accuracy = None
+    forecast_model = None
+    available_bounds = None
+    anchor_date_str = None
+    default_2m_range = None
 
-    if daily_rows:
-        daily_df = pd.DataFrame(daily_rows, columns=["date", "sales"])
-        daily_df["date"] = pd.to_datetime(daily_df["date"], errors="coerce")
-        daily_df["sales"] = pd.to_numeric(daily_df["sales"], errors="coerce").fillna(0)
-        daily_df = daily_df.dropna(subset=["date"]).set_index("date").sort_index().resample("D").sum()
+    if not daily_df.empty and len(daily_df) >= 2:
+        if cv_forecast is None:
+            cv_forecast = _evaluate_and_forecast_daily(daily_df, forecast_days=horizon_days)
 
-        if len(daily_df) >= 2:
-            recent_sales = daily_df.tail(30)
+        past_available = daily_df.tail(180)
+        predictions = cv_forecast["predictions"]
+        future_dates = cv_forecast["dates"]
 
-            X = np.arange(len(recent_sales)).reshape(-1, 1)
-            y = recent_sales["sales"].to_numpy(dtype=float)
+        forecast_total = float(predictions.sum())
+        forecast_average = float(predictions.mean())
+        forecast_accuracy = None if np.isnan(cv_forecast["best_accuracy"]) else round(cv_forecast["best_accuracy"], 2)
+        forecast_model = cv_forecast["best_name"]
+        forecast_available = True
 
-            model = LinearRegression().fit(X, y)
+        mae_band = cv_forecast["best_mae"] if not np.isnan(cv_forecast["best_mae"]) else 0.0
 
-            future_dates = pd.date_range(start=recent_sales.index[-1] + pd.Timedelta(days=1), end=recent_sales.index[-1] + pd.DateOffset(months=1), freq="D")
-            future_X = np.arange(len(recent_sales), len(recent_sales) + len(future_dates)).reshape(-1, 1)
-            predictions = np.maximum(0, model.predict(future_X))
+        forecast_chart.add_trace(go.Bar(
+            x=past_available.index,
+            y=past_available["sales"],
+            name="Historical Sales",
+            marker_color="#7181ef",
+            hovertemplate="%{x|%d %b %Y}<br>Actual Sales: ₹%{y:,.2f}<extra></extra>"
+        ))
 
-            forecast_total = float(predictions.sum())
-            forecast_average = float(predictions.mean())
-            forecast_available = True
+        if len(daily_df) >= 30 and not cv_forecast.get("insufficient_data", True):
+            X_hist, y_hist = _build_features(daily_df["sales"])
+            past_model = _model_factories()[forecast_model]()
+            past_model.fit(X_hist, y_hist)
+            past_preds = np.maximum(0.0, past_model.predict(X_hist))
+            past_series = pd.Series(past_preds, index=daily_df.index[-len(X_hist):]).reindex(past_available.index)
 
-            forecast_chart.add_trace(go.Bar(
-                x=recent_sales.index,
-                y=recent_sales["sales"],
-                name="Historical Sales",
-                marker_color="#7181ef",
-                hovertemplate="%{x|%d %b %Y}<br>Actual Sales: ₹%{y:,.2f}<extra></extra>"
+            forecast_chart.add_trace(go.Scatter(
+                x=past_available.index,
+                y=past_series.to_numpy(dtype=float),
+                name="Past Data Prediction",
+                mode="lines+markers",
+                line=dict(color="#f59e0b", width=2, dash="dot"),
+                marker=dict(size=4),
+                hovertemplate="%{x|%d %b %Y}<br>Past Predicted: ₹%{y:,.2f}<extra></extra>"
             ))
 
-            forecast_chart.add_trace(go.Bar(
-                x=future_dates,
-                y=predictions,
-                name="Predicted Sales",
-                marker_color="#10b981",
-                hovertemplate="%{x|%d %b %Y}<br>Predicted Sales: ₹%{y:,.2f}<extra></extra>"
-            ))
+        forecast_chart.add_trace(go.Bar(
+            x=future_dates,
+            y=predictions,
+            name="Predicted Sales",
+            marker_color="#10b981",
+            customdata=np.column_stack([
+                np.maximum(0.0, predictions - mae_band),
+                predictions + mae_band,
+            ]),
+            hovertemplate=(
+                "%{x|%d %b %Y}<br>"
+                "Predicted Sales: ₹%{y:,.2f}<br>"
+                "Est. Range: ₹%{customdata[0]:,.2f} – ₹%{customdata[1]:,.2f}<extra></extra>"
+            )
+        ))
 
-    if not forecast_available:
-        forecast_chart.add_annotation(text="At least 2 dated sales observations are required for a forecast", x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False, font=dict(color="#94a3b8", size=13))
+        if pd.notna(highlight_ts):
+            h_norm = highlight_ts.normalize()
+            if h_norm in daily_df.index:
+                h_val = float(daily_df.loc[h_norm, "sales"])
+                forecast_chart.add_trace(go.Scatter(
+                    x=[h_norm],
+                    y=[h_val],
+                    name="Added Point",
+                    mode="markers",
+                    marker=dict(color="#f43f5e", size=11, symbol="diamond"),
+                    hovertemplate="%{x|%d %b %Y}<br>Added Point: ₹%{y:,.2f}<extra></extra>"
+                ))
+
+        min_avail_dt = past_available.index[0]
+        max_avail_dt = future_dates[-1]
+        anchor_dt = past_available.index[-1]
+
+        available_bounds = [min_avail_dt.strftime("%Y-%m-%d"), max_avail_dt.strftime("%Y-%m-%d")]
+        anchor_date_str = anchor_dt.strftime("%Y-%m-%d")
+
+        win_start = max(min_avail_dt, anchor_dt - pd.Timedelta(days=60))
+        win_end = min(max_avail_dt, anchor_dt + pd.Timedelta(days=60))
+        default_2m_range = [win_start.strftime("%Y-%m-%d"), win_end.strftime("%Y-%m-%d")]
+    else:
+        forecast_chart.add_annotation(
+            text="At least 2 dated sales observations are required for a forecast",
+            x=0.5,
+            y=0.5,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+            font=dict(color="#94a3b8", size=13),
+        )
+
+    xaxis_cfg = dict(
+        title="Date (Available Range Only)",
+        type="date",
+        tickformat="%d %b",
+        rangeslider=dict(visible=True, thickness=0.07),
+    )
+    if default_2m_range:
+        xaxis_cfg["range"] = default_2m_range
 
     forecast_chart.update_layout(
         barmode="group",
-        xaxis=dict(title="Date", type="date", tickformat="%d %b"),
+        xaxis=xaxis_cfg,
         yaxis=dict(title="Sales Amount (₹)", rangemode="tozero"),
         hovermode="x unified",
         showlegend=True,
         legend=dict(orientation="h", y=1.12, x=0),
-        margin=dict(l=15, r=15, t=45, b=15)
+        margin=dict(l=15, r=15, t=45, b=15),
     )
 
     forecast_chart = apply_dark(forecast_chart)
+    default_sale_date = (
+        (daily_df.index[-1] + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+        if not daily_df.empty
+        else date.today().strftime("%Y-%m-%d")
+    )
 
     return render_template(
         "analysis.html",
         user=user,
-        analysis=analysis,
-        total_analysis=len(analysis),
+        analysis=analysis_records,
+        products=products,
+        default_sale_date=default_sale_date,
+        total_analysis=len(analysis_records),
         total_sales=total_sales,
         total_quantity=total_quantity,
         forecast_total=forecast_total,
         forecast_average=forecast_average,
+        forecast_accuracy=forecast_accuracy,
+        forecast_model=forecast_model,
         forecast_available=forecast_available,
-        forecast_chart=json.dumps(forecast_chart, cls=PlotlyJSONEncoder)
+        available_bounds=available_bounds,
+        anchor_date=anchor_date_str,
+        default_2m_range=default_2m_range,
+        forecast_chart=json.dumps(forecast_chart, cls=PlotlyJSONEncoder),
     )
 
 #Production
