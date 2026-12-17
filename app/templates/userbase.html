@@ -7,6 +7,19 @@
     <title>{% block title %}BIZBOY{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/usercss.css') }}">
     <link rel="icon" href="{{ url_for('static', filename='images/logo.png') }}">
+<script>
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("/service-worker.js")
+                .then(registration => {
+                    console.log("Service Worker registered:", registration.scope);
+                })
+                .catch(error => {
+                    console.error("Service Worker registration failed:", error);
+                });
+        });
+    }
+</script>
 </head>
 
 <body>

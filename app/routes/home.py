@@ -1482,3 +1482,13 @@ def about():
 @home.route("/privacy-policy")
 def privacy_policy():
     return render_template("privacy_policy.html")
+
+from flask import send_from_directory
+
+@home.route("/service-worker.js")
+def service_worker():
+    return send_from_directory(
+        "static",
+        "service-worker.js",
+        mimetype="application/javascript"
+    )
