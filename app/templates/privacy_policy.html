@@ -1,0 +1,63 @@
+{% extends "userbase.html" if session.get('user_id') else "mainbase.html" %}
+
+{% block title %}Privacy Policy — BIZBOY{% endblock %}
+
+{% block content %}
+<section class="info-page">
+    <div class="info-container legal-container">
+        <div class="info-header">
+            <span class="info-badge">Legal</span>
+            <h1>Privacy Policy</h1>
+            <p class="info-meta">Effective Date: January 1, 2026 &bull; Operated by Tensor Flare</p>
+        </div>
+
+        <div class="legal-content">
+            <div class="legal-block">
+                <h2>1. Information We Collect</h2>
+                <p>
+                    When you register and use BIZBOY, we collect information you provide directly, such as your name, email address, account credentials, and business data you upload or input (including sales records, product catalogs, and workflow metrics). We also collect basic technical data such as browser type, IP address, and usage logs to maintain platform security and performance.
+                </p>
+            </div>
+
+            <div class="legal-block">
+                <h2>2. How We Use Your Information</h2>
+                <p>We use collected information strictly to:</p>
+                <ul>
+                    <li>Provide, operate, and maintain the BIZBOY analytics platform.</li>
+                    <li>Generate sales reports, product insights, and trend visualizations for your account.</li>
+                    <li>Communicate important service updates, security alerts, and support responses.</li>
+                    <li>Monitor and improve system reliability and user experience.</li>
+                </ul>
+            </div>
+
+            <div class="legal-block">
+                <h2>3. Data Ownership & Sharing</h2>
+                <p>
+                    You retain full ownership of all business, sales, and product data you input into BIZBOY. We do not sell, rent, or trade your personal or business data to third parties. Data may only be shared with trusted infrastructure providers necessary to host and run the service, or when required by law.
+                </p>
+            </div>
+
+            <div class="legal-block">
+                <h2>4. Data Security</h2>
+                <p>
+                    We implement industry-standard encryption, access controls, and secure authentication practices to protect your information against unauthorized access, alteration, or loss.
+                </p>
+            </div>
+
+            <div class="legal-block">
+                <h2>5. Cookies & Local Storage</h2>
+                <p>
+                    BIZBOY uses essential session cookies and browser storage to keep you signed in, preserve interface preferences, and protect against unauthorized requests.
+                </p>
+            </div>
+
+            <div class="legal-block">
+                <h2>6. Your Rights & Contact</h2>
+                <p>
+                    You may access, update, export, or request deletion of your account and associated data at any time. For privacy inquiries or data requests, contact the Tensor Flare team through your account support channel.
+                </p>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

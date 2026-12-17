@@ -1473,3 +1473,12 @@ def expenses():
     expenses = query.order_by(Expenses.time_period.desc()).paginate(page=page, per_page=per_page, error_out=False).items
 
     return render_template("expenses.html", total_expenses=total_expenses, total_records=total_records, average_expense=average_expense, unique_categories=unique_categories, monthly_expenses_chart=json.dumps(monthly_fig, cls=PlotlyJSONEncoder), category_expenses_chart=json.dumps(category_fig, cls=PlotlyJSONEncoder), expense_trend_chart=json.dumps(trend_fig, cls=PlotlyJSONEncoder), top_categories_chart=json.dumps(top_fig, cls=PlotlyJSONEncoder), expenses=expenses, search=search, page=page, per_page=per_page, total_pages=total_pages, filtered_records=filtered_records)
+
+@home.route("/about")
+def about():
+    return render_template("about.html")
+
+
+@home.route("/privacy-policy")
+def privacy_policy():
+    return render_template("privacy_policy.html")

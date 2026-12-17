@@ -1,0 +1,47 @@
+{% extends "userbase.html" if session.get('user_id') else "mainbase.html" %}
+
+{% block title %}About — BIZBOY{% endblock %}
+
+{% block content %}
+<section class="info-page">
+    <div class="info-container">
+        <div class="info-header">
+            <span class="info-badge">About BIZBOY</span>
+            <h1>Built to turn raw business data into clear action.</h1>
+            <p class="info-subtitle">
+                BIZBOY is a modern business analytics platform designed to help founders, store owners, and teams track sales, manage products, and spot market trends in one unified workspace.
+            </p>
+        </div>
+
+        <div class="info-grid">
+            <div class="info-card">
+                <h3>Sales Analysis</h3>
+                <p>Monitor revenue performance, order volume, and conversion patterns in real time without wrestling with messy spreadsheets.</p>
+            </div>
+
+            <div class="info-card">
+                <h3>Product Management</h3>
+                <p>Keep inventory, pricing, and top-performing SKUs organized with clean workflows built for speed and accuracy.</p>
+            </div>
+
+            <div class="info-card">
+                <h3>Market & Trend Tracking</h3>
+                <p>Identify emerging customer demand and seasonal shifts early so you can make confident, data-backed decisions.</p>
+            </div>
+        </div>
+
+        <div class="info-section">
+            <h2>Our Mission</h2>
+            <p>
+                Running a business generates thousands of data points every day, yet most tools bury actionable insights behind complex dashboards. Created by <strong>Tensor Flare</strong>, BIZBOY focuses on clarity, speed, and practical intelligence—giving businesses of every size the tools to <strong>Build, Manage, and Grow</strong>.
+            </p>
+        </div>
+
+        <div class="info-cta">
+            <h2>Ready to streamline your business analytics?</h2>
+            <p>Create your account in seconds and start tracking what matters.</p>
+            <a href="{{ url_for('auth.register') }}" class="cta-btn">Get Started →</a>
+        </div>
+    </div>
+</section>
+{% endblock %}

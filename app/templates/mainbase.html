@@ -4,10 +4,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="google-site-verification" content="mqwdyWQSEbT6gOUqrH5eHr79ia6O5FflrUBMHRTKPlo" />
+    <meta name="google-site-verification" content="mqwdyWQSEbT6gOUqrH5eHr79ia6O5FflrUBMHRTKPlo">
     <title>{% block title %}BIZBOY{% endblock %}</title>
+    <meta name="application-name" content="BIZBOY">
+    <meta name="description" content="BIZBOY is a business analytics web application focused on sales analysis, product management, shopping workflows, market tracking, and business trends.">
+    <meta name="keywords" content="BIZBOY, Business Analytics, Sales Analysis, Product Management, Shopping Workflows, Market Tracking, Business Trends, Data Analytics">
+    <meta name="theme-color" content="#000000">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="BIZBOY">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/maincss.css') }}">
     <link rel="icon" href="{{ url_for('static', filename='images/logo.png') }}" type="image/png">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/logo.png') }}">
     {% block extra_css %}{% endblock %}
 </head>
 
@@ -145,26 +154,43 @@
         }
     </script>
 
-    <footer class="main-footer">
-        <div class="footer-content">
-            <div class="footer-brand">
-                <div class="footer-logo">
-                    <img src="{{ url_for('static', filename='images/logo.png') }}" alt="BIZBOY Logo">
+<footer class="main-footer">
+        <div class="footer-container">
+            <div class="footer-top">
+                <div class="footer-brand">
+                    <a href="{{ url_for('home.homepg') }}" class="footer-logo-link">
+                        <div class="footer-logo">
+                            <img src="{{ url_for('static', filename='images/logo.png') }}" alt="BIZBOY Logo">
+                        </div>
+                        <div class="footer-brand-info">
+                            <h3>BIZBOY</h3>
+                            <p>Build. Manage. Grow.</p>
+                        </div>
+                    </a>
+                    <p class="footer-desc">
+                        Business analytics platform for sales tracking, product management, and market insights.
+                    </p>
                 </div>
-                <div>
-                    <h3>BIZBOY</h3>
-                    <p>Build. Manage. Grow.</p>
+
+                <div class="footer-nav-group">
+                    <div class="footer-col">
+                        <h4>Platform</h4>
+                        <a href="{{ url_for('home.homepg') }}">Home</a>
+                        <a href="{{ url_for('auth.login') }}">Login</a>
+                        <a href="{{ url_for('auth.register') }}">Register</a>
+                    </div>
+
+                    <div class="footer-col">
+                        <h4>Company</h4>
+                        <a href="{{ url_for('home.about') }}">About</a>
+                        <a href="{{ url_for('home.privacy_policy') }}">Privacy Policy</a>
+                    </div>
                 </div>
             </div>
 
-            <div class="footer-links">
-                <a href="{{ url_for('home.homepg') }}">Home</a>
-                <a href="{{ url_for('auth.register') }}">Register</a>
-            </div>
-
-            <div class="footer-copy">
-                <p>© 2026 BIZBOY.</p>
-                <p>By Tensor Flare</p>
+            <div class="footer-bottom">
+                <p class="copyright">© 2026 BIZBOY. All rights reserved.</p>
+                <p class="powered-by">By <span>Tanish Ohri</span></p>
             </div>
         </div>
     </footer>
